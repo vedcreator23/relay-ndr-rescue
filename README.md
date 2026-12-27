@@ -9,6 +9,10 @@ app_port: 7860
 
 # Relay · Dellivery NDR Rescue
 
+[Open the live rescue desk](https://relay-ndr-rescue-zhcf.onrender.com/) · [Walkthrough](docs/walkthrough.md)
+
+The free Singapore instance can take 50 seconds or more to wake after inactivity. Use fictional inputs. Data can reset when the service restarts.
+
 A WhatsApp-style customer simulator and operations desk for failed deliveries. Node 24, built-in SQLite, vanilla JavaScript and a local intent classifier. No npm dependencies.
 
 ## Run
@@ -78,7 +82,7 @@ OpenAI Codex read the supplied brief, transcript, sample cases and API documenta
 The **Verify Relay sandbox** workflow starts the native Node service on its runner in local mode. It provisions a fresh synthetic tenant, invokes both HTTP hooks and checks five shipment timelines. Each must grow by exactly one event. It repeats confirmations and verifies that no additional event appears. Never use production credentials. To verify a running deployment use the command below with its actual URL.
 
 ~~~sh
-node smoke.mjs https://YOUR-DEPLOYMENT-HOST
+node smoke.mjs https://relay-ndr-rescue-zhcf.onrender.com
 ~~~
 
 Use the Dockerfile or render.yaml for the native HTTP application. The experimental Gradio adapter in app.py is separate. The free ZeroGPU deployment served the Gradio review panel but returned HTTP 405 on the required evaluation route. Do not use that host for scoring. The optional review panel compares character trigrams on GPU for up to 1,000 synthetic examples and cannot write shipments.
