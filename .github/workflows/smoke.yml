@@ -1,5 +1,14 @@
 name: Verify Relay sandbox
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment to verify
+        type: choice
+        options:
+          - local
+          - hosted
+        default: local
 permissions:
   contents: read
 jobs:
@@ -14,4 +23,12 @@ jobs:
         with:
           node-version: 24
       - run: node --test test.mjs
-      - run: node smoke.mjs https://rv987654321-relay-ndr-rescue.hf.space
+      - if: inputs.target == 'local'
+        run: |
+          ENABLE_EVAL=1 node server.mjs &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://localhost:7860/health
+          node smoke.mjs
+      - if: inputs.target == 'hosted'
+        run: node smoke.mjs https://rv987654321-relay-ndr-rescue.hf.space
