@@ -1,0 +1,5 @@
+{
+ "default":{"tone":"formal","languages":["en","hi","ta","hinglish"],"actions":["rto","prepaid","address_update","reattempt"]},
+ "boAt":{"tone":"warm","languages":["en","hi","ta","hinglish"],"actions":["rto","prepaid","address_update","reattempt"]},
+ "Demo Limited":{"tone":"formal","languages":["en","hi"],"actions":["reattempt"]}
+}
