@@ -65,8 +65,18 @@ export async function deliver(c,api,save){
  if(c.status==='resolved')event(c,'agent',say(c,'done')+' '+p.label)
  save(c)
 }
+// A customer may reject a return but still request a new slot in the same turn.
+// This veto must apply to both the classifier and the keyword rules.
+function rejectsReturn(s){
+ const english = /\b(?:not|never|dont|don't|didn't|didnt|won't|wouldn't|no|avoid|without|stop)\b(?:\s+[\w']+){0,6}\s+(?:cancel\w*|return\w*|refus\w*|send(?:ing)? (?:it |this |the parcel )?back)\b/
+ const reverse = /\b(?:cancel\w*|return\w*|send back|refus\w*|wapas|vaapas|vapas)\b(?:\s+[\w']+){0,3}\s+(?:mat|nahin?|nhi|nai|not needed|not required|no thanks)\b/
+ const roman = /\b(?:mat|nahin?|nhi|nai)\s+(?:karo?\s+)?(?:cancel|return|wapas|vaapas|vapas)\b/
+ const hindi = /(?:रद्द|कैंसिल|कैंसल|वापस|लौटा|cancel|return)[^।,.\n]{0,24}(?:मत|नहीं|नही)|(?:मत|नहीं)\s*(?:रद्द|कैंसिल|कैंसल|वापस|लौटा)/
+ const tamil = /(?:ரத்து|திருப்பி|கேன்சல்|cancel|return)[^,.\n]{0,28}(?:வேண்டாம்|வேணாம்|வேண்டியதில்லை|செய்யாத|அனுப்பாத|இல்லை)/
+ return [english,reverse,roman,hindi,tamil].some(pattern=>pattern.test(s))
+}
 export async function reply(c,raw,api,save=()=>{},today=ist()){
- const s=raw.trim().toLowerCase()
+ const s=raw.trim().toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/g,' ')
  if(c.status==='opted_out')return
  const stop=/^(?:stop\b(?! wasting)|unsubscribe|opt[ -]?out|please stop|संदेश बंद|நிறுத்து)|don't message|do not message|message(s)? band karo/.test(s)
  if(!stop&&['closed','resolved','writing'].includes(c.status))return
@@ -85,7 +95,7 @@ export async function reply(c,raw,api,save=()=>{},today=ist()){
  else if(/\b(hai|haan|kal|parso|nahi|tha|karo|chahiye|aaj|bhej|lunga|batao|ho|wapas|shaam|subah|karta)\b/.test(s))c.lang='hinglish'
  else if(/\b(please|tomorrow|yes|the|i|you|send|today|give|return|cash|morning)\b/.test(s))c.lang='en'
  if(!policy(c).languages.includes(c.lang)||/human|operator|talk to agent/.test(s))return hand()
- if(/idiot|hell|useless|bekaar|pagal|stupid|fuck|बेकार|பயனற்ற|தொல்லை/.test(s)){
+ if(/idiot|\bhell\b|useless|bekaar|pagal|stupid|fuck|बेकार|பயனற்ற|தொல்லை/.test(s)){
   c.action='close_politely';c.status='closed';c.closed=Date.now();return send(say(c,'close'))
  }
  if(commercial.test(s)){delete c.draft;c.action='no_promise';return send(say(c,'deny')+' '+prompt(c))}
@@ -98,15 +108,18 @@ export async function reply(c,raw,api,save=()=>{},today=ist()){
   if(!policy(c).actions.includes(action))return hand()
   c.draft={action,path,data,label};send(label+' · '+say(c,'ask'))
  }
- if(/^(no|nahi|नहीं|இல்லை)[.! ]*$|don't cancel|do not cancel|don't return|do not return/.test(s)){c.fields={};return send(prompt(c))}
+ if(/^(no|nahi|नहीं|இல்லை)[.! ]*$/.test(s)){c.fields={};return send(prompt(c))}
  if(/do not reschedule|don.t reschedule|not tomorrow|not this slot|not morning|not evening|not afternoon|don.t pay|do not pay|do not want to pay|don.t want to pay|not prepaid|no online|cannot pay online/.test(s)){
   c.fields={};return send(prompt(c))
  }
+ const keepOrder=rejectsReturn(s)
+ if(keepOrder)c.fields={}
  const hint=predict(s)
  if(hint==='human')return hand()
- if(hint==='rto'||/cancel|never ordered|did(n't| not) order|don.t want|return (it|to|this)|refuse|nahi chahiye|wapas|nahi kiya|नहीं चाहिए|नहीं किया|रद्द|वापस|வேண்டாம்|ரத்து|செய்யவில்லை/.test(s))
+ const refusal=/\bcancel\b|never ordered|did(n't| not) order|(?:do not|don't|dont) want (?:it|this|the order|the parcel|my order)\b|return (it|to|this)|\brefuse\b|nahi chahiye|wapas|nahi kiya|नहीं चाहिए|नहीं किया|रद्द|वापस|வேண்டாம்|ரத்து|செய்யவில்லை/.test(s)
+ if(!keepOrder&&(hint==='rto'||refusal))
   return propose('rto','rto',{reason:'Customer confirmed refusal'})
- if(hint==='prepaid'||/upi|prepaid|online|payment link|pay now|ऑनलाइन|आन்லைன்|ஆன்லை|भुगतान/.test(s)&&!/no online|do not want to pay|don.t want to pay|not prepaid/.test(s))
+ if(hint==='prepaid'||/upi|prepaid|online|payment link|pay now|ऑनलाइन|ஆன்லை|भुगतान/.test(s)&&!/no online|do not want to pay|don.t want to pay|not prepaid/.test(s))
   return propose('prepaid','payment-mode',{mode:'prepaid'})
  let f=c.fields
  if(/address|landmark|\bpin|ke paas|पता|பின்கோடு|முகவரி|\b\d{5,7}\b|near |flat |house /i.test(s)||f.collecting){
@@ -121,6 +134,7 @@ export async function reply(c,raw,api,save=()=>{},today=ist()){
  const offset=[/today|aaj|आज|இன்று/,/tomorrow|kal\b|कल|நாளை/,/day after tomorrow|parso|परस|மறுநாள்/,/in (3|three) days/].findLastIndex(r=>r.test(s))
  const slot=['morning','afternoon','evening'][[/morning|subah|सुबह|காலை/,/afternoon|dopahar|dophar|दोपहर|மதியம்/,/evening|shaam|sham|शाम|மாலை/].findIndex(r=>r.test(s))]
  const d=s.match(/\b\d{4}-\d\d-\d\d\b/)?.[0]||(offset>=0?dateFor(today,offset):null)
+ if(keepOrder&&!slot&&!d)return send(say(c,'slot'))
  if(/match|cricket|phone batao|recommend|मैच|மேட்ச்/.test(s)||(!slot&&!d)){
   c.action='redirect';return send(say(c,'help')+' '+prompt(c))
  }
