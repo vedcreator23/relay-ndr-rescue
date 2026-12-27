@@ -1,0 +1,5 @@
+nodejs-wheel>=24,<25
+fastapi
+httpx
+uvicorn
+gradio>=5
