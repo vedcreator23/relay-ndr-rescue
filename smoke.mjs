@@ -25,8 +25,11 @@ async function post(path,data){
  assert.ok(res.ok,'Hook failed '+res.status)
  return res.json()
 }
+const tomorrow=new Date(Date.parse(ist())+86400000)
+const skipSunday=tomorrow.getUTCDay()===0
+const expectedDay=new Date(+tomorrow+(skipSunday?86400000:0)).toISOString().slice(0,10)
 const targets=[
- ['CUSTOMER_NOT_REACHABLE',new Date(Date.parse(ist())+86400000).getUTCDay()===0?'day after tomorrow evening':'tomorrow evening','yes'],
+ ['CUSTOMER_NOT_REACHABLE','I do not want to cancel. '+(skipSunday?'Day after tomorrow':'Tomorrow')+' afternoon please','yes'],
  ['CUSTOMER_REFUSED','I never ordered this. Cancel it.','yes'],
  ['COD_NOT_READY','Pay online please','yes'],
  ['FUTURE_DELIVERY_REQUESTED','STOP'],
@@ -42,6 +45,11 @@ for(const [reason,first,confirm] of targets){
  const send=text=>post('/'+session.conversation_id+'/messages',{text})
  const text=first==='address'?'Flat 301, Main Street, near Central Park, '+e.address.pincode:first
  const proposal=await send(text)
+ if(reason==='CUSTOMER_NOT_REACHABLE'){
+  const label=proposal.messages[0]?.text||''
+  assert.ok(label.includes(expectedDay)&&label.includes('afternoon'),'Expected a reschedule proposal, never a return')
+  console.log('Negated cancellation proposed the correct afternoon slot')
+ }
  if(confirm){
   assert.ok(proposal.messages.length)
   const result=await send(confirm)
