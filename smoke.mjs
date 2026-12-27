@@ -11,7 +11,11 @@ assert.ok(response.ok,'Sandbox tenant request failed '+response.status)
 const tenant=await response.json(),key=tenant.api_key||tenant.key||tenant.tms_api_key
 assert.ok(key,'Expected sandbox API key')
 const client=new TMS(key)
-const {value:rows}=await client.pages().next()
+const rows=[]
+for await(const page of client.pages()){
+ rows.push(...page)
+ if(new Set(rows.map(e=>e.reason_code)).size>=5||rows.length>=250)break
+}
 assert.ok(rows?.length,'Missing feed data')
 console.log('Sandbox feed available')
 async function post(path,data){
@@ -30,7 +34,7 @@ const targets=[
 ]
 for(const [reason,first,confirm] of targets){
  const e=rows.find(r=>r.reason_code===reason)
- if(!e){console.log('Missing example',reason);continue}
+ assert.ok(e,'Missing example for '+reason)
  const path='shipments/'+encodeURIComponent(e.awb)
  const before=await client.call(path)
  const session=await post('',{awb:e.awb,tms_api_key:key})
@@ -46,5 +50,11 @@ for(const [reason,first,confirm] of targets){
  const after=await client.call(path)
  const events=s=>s.timeline||s.shipment?.timeline||[]
  console.log(reason,'timeline length',events(before).length,'to',events(after).length)
- assert.ok(events(after).length>events(before).length,'No new timeline event')
+ assert.equal(events(after).length,events(before).length+1,'Expected exactly one timeline event')
+ if(confirm){
+  const duplicate=await send(confirm)
+  assert.equal(duplicate.messages.length,0)
+  const checked=await client.call(path)
+  assert.equal(events(checked).length,events(after).length,'Duplicate confirmation caused another write')
+ }
 }
