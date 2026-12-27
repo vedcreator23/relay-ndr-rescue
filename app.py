@@ -8,28 +8,19 @@ import torch
 import gradio as gr
 import httpx
 import nodejs_wheel
-from starlette.middleware import Middleware
+from starlette.routing import Route
 from starlette.requests import Request
 from starlette.responses import Response
 
 base = 'http://127.0.0.1:8091'
 
-class RelayProxy:
-    def __init__(self, app):
-        self.app = app
-
-    async def __call__(self, scope, receive, send):
-        path = scope.get('path', '')
-        desk = path == '/' and b'panel=1' not in scope.get('query_string', b'')
-        if scope['type'] != 'http' or not (desk or path == '/health' or path.startswith(('/api/cases','/api/eval/'))):
-            return await self.app(scope, receive, send)
-        request = Request(scope, receive)
-        headers = {k:v for k,v in request.headers.items() if k in ('content-type','authorization')}
-        async with httpx.AsyncClient(timeout=180,trust_env=False) as client:
-            result = await client.request(request.method,base+path,content=await request.body(),headers=headers)
-        response = Response(result.content,status_code=result.status_code,
-                            headers={'content-type':result.headers['content-type'],'cache-control':'no-store'})
-        await response(scope,receive,send)
+async def relay(request: Request):
+    path = request.url.path
+    headers = {k:v for k,v in request.headers.items() if k in ('content-type','authorization')}
+    async with httpx.AsyncClient(timeout=180,trust_env=False) as client:
+        result = await client.request(request.method,base+path,content=await request.body(),headers=headers)
+    return Response(result.content,status_code=result.status_code,
+                    headers={'content-type':result.headers['content-type'],'cache-control':'no-store'})
 
 @spaces.GPU(duration=10)
 def similar(messages):
@@ -64,4 +55,18 @@ if __name__ == '__main__':
         gr.Markdown('# Relay · duplicate review\n[Open rescue desk](/) · Use only synthetic examples, one per line.')
         messages = gr.Textbox(lines=6,value='Please deliver tomorrow morning\nPlease deliver tomorrow morning!\nReturn to sender')
         gr.Button('Find similar messages').click(similar,inputs=messages,outputs=gr.Dataframe(headers=['Row','Similar row','Cosine score']))
-    panel.launch(app_kwargs={'middleware':[Middleware(RelayProxy)]},show_error=False)
+    web, _, _ = panel.launch(prevent_thread_lock=True,show_error=False)
+    # Keep Gradio's UI on a dedicated page and serve the desk at the root.
+    home = next(r for r in web.router.routes if getattr(r,'path',None)=='/' and 'GET' in getattr(r,'methods',set()))
+    async def review(scope, receive, send):
+        await home.handle(scope, receive, send)
+    from starlette.routing import Mount
+    web.router.routes[:0] = [
+        Route('/',relay,methods=['GET']),
+        Route('/health',relay,methods=['GET']),
+        Route('/api/cases',relay,methods=['GET','POST']),
+        Route('/api/cases/{path:path}',relay,methods=['GET','POST']),
+        Route('/api/eval/{path:path}',relay,methods=['POST']),
+        Mount('/review',app=review),
+    ]
+    panel.block_thread()
