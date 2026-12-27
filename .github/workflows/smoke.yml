@@ -31,4 +31,4 @@ jobs:
           curl --retry 5 --retry-connrefused -fsS http://localhost:7860/health
           node smoke.mjs
       - if: inputs.target == 'hosted'
-        run: node smoke.mjs https://rv987654321-relay-ndr-rescue.hf.space
+        run: node smoke.mjs https://relay-ndr-rescue-zhcf.onrender.com
