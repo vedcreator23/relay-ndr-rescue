@@ -109,3 +109,41 @@ test('local intent fallback proposes only, and negation cancels',async()=>{
  await say(c,'do not return');assert.ok(!c.draft)
  await say(c,'I do not want to pay online');assert.ok(!c.draft)
 })
+test('negated returns keep the requested slot in all four languages',async()=>{
+ for(const text of [
+  'I do not want to cancel. Tomorrow afternoon please',
+  'I don’t want to return this, tomorrow afternoon please',
+  'Please do not send it back. Tomorrow afternoon',
+  'Cancel mat karo, kal dopahar',
+  'Wapas nahi bhejna, kal dopahar',
+  'ऑर्डर रद्द मत करो, कल दोपहर',
+  'वापस नहीं भेजना। कल दोपहर',
+  'ரத்து செய்ய வேண்டாம். நாளை மதியம்',
+  'திருப்பி அனுப்பாதீர்கள். நாளை மதியம்'
+ ]){
+  const c=start(base),writes=[]
+  const deliver=t=>reply(c,t,{write:async(_,p)=>writes.push(p.path)},()=>{},'2026-12-27')
+  await deliver(text)
+  assert.equal(c.draft?.action,'reattempt',text)
+  assert.equal(c.draft.data.slot,'afternoon')
+  assert.equal(c.draft.data.date,'2026-12-28')
+  assert.deepEqual(writes,[])
+  await deliver('yes');await deliver('yes')
+  assert.deepEqual(writes,['reattempt'])
+ }
+})
+test('negation withdraws an earlier return, even if followed by yes',async()=>{
+ for(const text of ['I do not want to cancel','dont cancel','No cancellation please','cancel nahi karna','रद्द नहीं करना','ரத்து செய்யாதீர்கள்']){
+  const c=start(base)
+  await say(c,'cancel this order');assert.equal(c.draft.action,'rto')
+  await say(c,text);await say(c,'yes')
+  assert.ok(!c.draft&&!c.outcome,text)
+ }
+})
+test('explicit returns still require confirmation and hello is not abuse',async()=>{
+ const c=start(base)
+ await say(c,'Hello');assert.equal(c.status,'waiting')
+ await say(c,'I do not want this parcel. Please cancel it.')
+ assert.equal(c.draft?.action,'rto');assert.ok(!c.outcome)
+ await say(c,'yes');assert.equal(c.action,'rto')
+})
