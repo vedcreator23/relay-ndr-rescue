@@ -71,16 +71,14 @@ The configured ₹0.50 per outbound message is illustrative. Rescue percentage d
 
 OpenAI Codex read the supplied brief, transcript, sample cases and API documentation, generated the implementation, UI, tests and documentation, and ran offline checks. No cloud LLM is used at runtime. The candidate must review the implementation, validate deployment and explain the trade-offs before attesting to the work.
 
-## Hosted version and manual checks
+## Verification and deployment notes
 
-[Rescue desk](https://rv987654321-relay-ndr-rescue.hf.space/) · [Gradio duplicate review](https://rv987654321-relay-ndr-rescue.hf.space/?panel=1) · [Deployment](https://huggingface.co/spaces/RV987654321/relay-ndr-rescue)
+[Walkthrough practice](docs/walkthrough.md) · [Live sandbox run](https://github.com/vedcreator23/relay-ndr-rescue/actions/runs/52079794784)
 
-The free ZeroGPU Space uses a small bootstrap pinned to a reviewed GitHub commit. It fetches only the runtime files from that revision at startup. Updating main does not redeploy automatically. Update the revision in the Space entrypoint, check the build and rerun verification. The Gradio adapter requires spaces, gradio and torch from the ZeroGPU image plus requirements.txt. The Node Docker image is independent of this hosting adapter.
+The **Verify Relay sandbox** workflow starts the native Node service on its runner in local mode. It provisions a fresh synthetic tenant, invokes both HTTP hooks and checks five shipment timelines. Each must grow by exactly one event. It repeats confirmations and verifies that no additional event appears. Never use production credentials. To verify a running deployment use the command below with its actual URL.
 
-Use the GitHub Actions **Verify Relay sandbox** workflow manually, or run the command below. It provisions a fresh synthetic sandbox tenant and changes test shipments. It checks for timeline growth on the available reason codes from one page. It skips reasons absent on that page. Never use real customer data.
+~~~sh
+node smoke.mjs https://YOUR-DEPLOYMENT-HOST
+~~~
 
-```sh
-node smoke.mjs https://rv987654321-relay-ndr-rescue.hf.space
-```
-
-Duplicate review is optional. It computes pairwise cosine similarity on hashed character trigrams for up to 1,000 synthetic messages using the GPU. It returns up to 100 candidate row pairs and scores. Similarity is not proof of equivalent intent. The feature has no authority to write shipments.
+Use the Dockerfile or render.yaml for the native HTTP application. The experimental Gradio adapter in app.py is separate. The free ZeroGPU deployment served the Gradio review panel but returned HTTP 405 on the required evaluation route. Do not use that host for scoring. The optional review panel compares character trigrams on GPU for up to 1,000 synthetic examples and cannot write shipments.
