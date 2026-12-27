@@ -53,7 +53,7 @@ EVENTS=../pilot/ndr_events.jsonl node --test test.mjs
 node evaluate.mjs ../pilot/sample_conversations.jsonl
 ```
 
-13 tests passed with the event file, including all 2,000 openings, direct handler calls, retry faults, simultaneous confirmations, quotas and takeover. The event test skips without EVENTS. Offline replay passed 300/300 provided examples. It fixes the clock to Monday 21 December 2026, mocks successful six-digit PIN lookups and write acknowledgements, and checks structured address, invalid PIN, slot, date and reminder behavior. Gold labels are read only by evaluation. The samples informed development, so this is a regression score. Hidden cases, hosted write-backs and uptime require separate verification.
+16 tests passed with the event file, including all 2,000 openings, direct handler calls, retry faults, simultaneous confirmations, quotas and takeover. The event test skips without EVENTS. Offline replay passed 300/300 provided examples. It fixes the clock to Monday 21 December 2026, mocks successful six-digit PIN lookups and write acknowledgements, and checks structured address, invalid PIN, slot, date and reminder behavior. Gold labels are read only by evaluation. The samples informed development, so this is a regression score. Hidden cases, hosted write-backs and uptime require separate verification.
 
 ## Coverage
 
