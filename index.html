@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relay · Rescue desk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#152c35;font:14px system-ui}header,.row,form{display:flex;align-items:center;gap:10px}header{background:#103237;color:white;padding:15px 4%}header b{font-size:21px;letter-spacing:-1px}header span{color:#8ee1c6}main{width:92%;max-width:1440px;margin:25px auto}.push{margin-left:auto}h1{font-size:26px;letter-spacing:-1px;margin:0}button,select,input{font:inherit;min-width:0;padding:10px;border:1px solid #dbe3e6;border-radius:8px;background:white;color:inherit}button,select{cursor:pointer}button:hover{filter:brightness(.95)}button:disabled{opacity:.45;cursor:default}button{font-weight:600;color:#135f53}.primary{background:#087763;color:white;border-color:#087763}small,.note{color:#5d737a;font-size:12px}.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:20px 0}.metrics div,section{background:white;border:1px solid #dde5e7;border-radius:13px;overflow:hidden}.metrics div{padding:16px}.metrics b{display:block;font-size:25px;margin-top:6px}.desk{display:grid;grid-template-columns:30% 45% 25%;height:clamp(480px,65vh,850px)}section{display:flex;flex-direction:column;margin-right:10px}.pad{padding:14px;border-bottom:1px solid #e1eaec}.scroll{overflow:auto;flex:1}#list button{width:100%;border:0;border-radius:0;text-align:left;padding:15px;display:block;color:#203640;border-bottom:1px solid #eef1f2}#list button.active{background:#e1f5ee;box-shadow:inset 4px 0 #00846c}i{font-style:normal;font-weight:500;font-size:11px;padding:4px 7px;border-radius:20px;background:#edf1fa;color:#385287;float:right}i.resolved{background:#d4f5e4;color:#176948}i.human{background:#ffebcb;color:#8a5110}#chat{background-color:#edf3ef;background-image:radial-gradient(#cdded6 .8px,transparent .8px);background-size:16px 16px;padding:16px}.bubble{padding:12px 15px;max-width:85%;width:fit-content;overflow-wrap:anywhere;margin-bottom:14px;border-radius:4px 14px 14px;background:white;box-shadow:0 1px 2px #17373215;line-height:1.5}.customer{margin-left:auto;background:#c8f3d8;border-radius:14px 4px 14px 14px}.bubble small{display:block;margin-top:5px}#timeline div{border-left:2px solid #aed9cf;padding:0 0 20px 14px;overflow-wrap:anywhere}#timeline{padding:18px}#timeline small{display:block;margin-bottom:4px}input,#canned{flex:1;width:100%}#error{color:#ad4200}form{padding:12px;flex-wrap:wrap}#human{display:none}#mode{font-size:12px}#filters{flex-wrap:wrap}#filters select{flex:1}#filters input{flex-basis:100%}
+@media(max-width:850px){.desk{display:block;height:auto}section{margin:0 0 12px;max-height:350px}section:nth-child(2){height:550px;max-height:none}.metrics{grid-template-columns:repeat(2,1fr)}.row{flex-wrap:wrap}header span{display:none}}
+</style>
+<header><b>↗ Relay</b><span> / &nbsp; Dellivery NDR</span><div class="push" id="mode">Demo</div><button id="login">Ops access</button></header>
+<main>
+<div class="row"><h1>Rescue desk</h1><select class="push" id="scenario" aria-label="New case reason"><option>Unreachable</option><option>Address issue</option><option>Cash not ready</option><option>Refused</option><option>New slot</option></select><button class="primary" id="create">+ New demo</button></div>
+<div class="metrics" id="metrics"></div>
+<div id="error" role="alert"></div>
+<div class="desk">
+<section><div class="pad row" id="filters"><input id="search" placeholder="Search AWB, brand or reason"><select id="status" aria-label="Status"><option value="">All states</option><option>waiting</option><option>human</option><option>writing</option><option>resolved</option><option>closed</option><option>opted_out</option></select><select id="lang" aria-label="Language"><option value="">All languages</option><option>en</option><option>hi</option><option>ta</option><option>hinglish</option></select></div><div id="list" class="scroll"></div></section>
+<section><div class="pad row"><strong id="title">Conversation</strong><button id="take" class="push">Take over</button></div><div id="chat" class="scroll"></div>
+<form id="human"><select id="canned" aria-label="Desk response"><option>I am checking with the courier.</option><option>Please confirm the house number and nearest landmark.</option><option>Which day and time would suit you?</option></select><button>Send as desk</button></form>
+<form id="form"><input required id="msg" maxlength="1500" placeholder="Reply as customer…" autocomplete="off"><button class="primary" id="send">Send ↗</button></form></section>
+<section><strong class="pad">Shipment timeline</strong><div class="scroll" id="timeline"></div></section>
+</div>
+<p class="note" id="note"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+let token='',id='',rows=[],version='',state='',busy=false
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const clock=t=>new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+async function api(path='',body){
+ const r=await fetch('/api/cases'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)})
+ if(!r.ok){if(r.status===403)token='';throw Error('Request failed ('+r.status+'). Check access or shipment timeline.')}
+ return r.json()
+}
+function filters(){
+ const data=rows.filter(c=>(!$('status').value||c.status===$('status').value)&&(!$('lang').value||c.lang===$('lang').value)&&[c.awb,c.brand,c.reason.replaceAll('_',' ')].join(' ').toLowerCase().includes($('search').value.toLowerCase()))
+ $('list').innerHTML=data.map(c=>'<button data-id="'+c.id+'" class="'+(c.id===id?'active':'')+'"><i class="'+c.status+'">'+c.status+'</i>'+esc(c.brand)+' · '+esc(c.lang)+'<br><small>'+esc(c.awb)+'<br>'+esc(c.reason.toLowerCase().replaceAll('_',' '))+'</small></button>').join('')||'<p class="pad">No matching shipments</p>'
+}
+async function refresh(){
+ const {rows:data,cost,ops}=await api()
+ rows=data.sort((a,b)=>b.updated-a.updated)
+ $('mode').textContent=ops?'● Ops · demo + sandbox':'● Demo · simulated writes'
+ $('login').textContent=ops?'Sign out':'Ops access'
+ const group=ops?rows.filter(c=>c.live):rows
+ const resolved=group.filter(c=>c.status==='resolved'),rescued=resolved.filter(c=>c.action!=='rto').length
+ const times=resolved.map(c=>(c.closed-c.created)/60000).sort((a,b)=>a-b)
+ const median=times.length?(times[Math.floor(times.length/2)]+times[Math.floor((times.length-1)/2)])/2:0
+ $('metrics').innerHTML=Object.entries({'Contacted':group.length,'Resolved':resolved.length,'Rescued':group.length?(rescued*100/group.length).toFixed(1)+'%':'—','Median resolution':times.length?median.toFixed(1)+' min':'—','Est. cost / rescue':rescued?'₹'+(group.reduce((a,c)=>a+c.sent,0)*cost/rescued).toFixed(2):'—'}).map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')
+ $('note').textContent=(ops?'Sandbox':'Demo')+' metrics · Contacted counts opening messages. Rescued = confirmed non-return actions / contacted. Cost assumes ₹'+cost+' per outbound message. All times IST. Demo is shared. Use fictional details only.'
+ if(!rows.some(c=>c.id===id))id=rows[0]?.id
+ filters()
+ const c=rows.find(c=>c.id===id)
+ if(!c||version===id+c.updated)return
+ const r=await api('/'+id)
+ if(id!==c.id)return
+ version=id+c.updated;state=r.status
+ $('title').textContent=c.brand+' · '+c.awb
+ $('take').textContent=state==='human'?'Resume agent':'Take over'
+ $('take').disabled=$('msg').disabled=$('send').disabled=!['waiting','human'].includes(state)
+ $('human').style.display=state==='human'?'flex':'none'
+ $('chat').innerHTML=r.events.filter(e=>e.role!=='system').map(e=>'<div class="bubble '+e.role+'">'+esc(e.text)+'<small>'+e.role+' · '+clock(e.at)+'</small></div>').join('')
+ $('chat').scrollTop=$('chat').scrollHeight
+ $('timeline').innerHTML=r.events.slice().reverse().map(e=>'<div><small>'+clock(e.at)+' · '+e.role+'</small>'+esc(e.role==='system'?e.text:'Message recorded')+'</div>').join('')
+}
+async function run(fn){
+ if(busy)return
+ busy=true
+ try{if(fn){$('error').textContent='';await fn();version=''}await refresh()}catch(e){$('error').textContent=e.message}finally{busy=false}
+}
+$('list').onclick=e=>{const b=e.target.closest('button');if(b)run(()=>{id=b.dataset.id})}
+$('filters').oninput=filters
+$('login').onclick=()=>run(()=>{token=token?'':prompt('Ops token')||''})
+$('create').onclick=()=>run(async()=>{id=(await api('',{reason:$('scenario').selectedIndex})).id;for(const k of ['search','status','lang'])$(k).value=''})
+$('take').onclick=()=>run(()=>api('/'+id+'/'+(state==='human'?'resume':'takeover'),{}))
+$('form').onsubmit=e=>{e.preventDefault();run(async()=>{await api('/'+id+'/messages',{text:$('msg').value});$('msg').value=''})}
+$('human').onsubmit=e=>{e.preventDefault();run(()=>api('/'+id+'/operator',{choice:$('canned').selectedIndex}))}
+run();setInterval(()=>run(),4000)
+</script></html>
