@@ -1,0 +1,7 @@
+.env
+data/
+*.db*
+*.zip
+*.jsonl
+node_modules/
+.DS_Store
