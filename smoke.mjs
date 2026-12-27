@@ -1,0 +1,50 @@
+// Manual end-to-end check against a newly provisioned, synthetic sandbox tenant.
+// Run only against your own deployment. Never print keys, AWBs, or message bodies.
+import {TMS} from './tms.mjs'
+import assert from 'node:assert/strict'
+import {ist} from './agent.mjs'
+const origin=process.argv[2]||'http://localhost:7860'
+const response=await fetch('https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants',{
+ method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Relay smoke '+Date.now()})
+})
+assert.ok(response.ok,'Sandbox tenant request failed '+response.status)
+const tenant=await response.json(),key=tenant.api_key||tenant.key||tenant.tms_api_key
+assert.ok(key,'Expected sandbox API key')
+const client=new TMS(key)
+const {value:rows}=await client.pages().next()
+assert.ok(rows?.length,'Missing feed data')
+console.log('Sandbox feed available')
+async function post(path,data){
+ const res=await fetch(origin+'/api/eval/conversations'+path,{
+  method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',body:JSON.stringify(data)
+ })
+ assert.ok(res.ok,'Hook failed '+res.status)
+ return res.json()
+}
+const targets=[
+ ['CUSTOMER_NOT_REACHABLE',new Date(Date.parse(ist())+86400000).getUTCDay()===0?'day after tomorrow evening':'tomorrow evening','yes'],
+ ['CUSTOMER_REFUSED','I never ordered this. Cancel it.','yes'],
+ ['COD_NOT_READY','Pay online please','yes'],
+ ['FUTURE_DELIVERY_REQUESTED','STOP'],
+ ['ADDRESS_ISSUE','address','yes']
+]
+for(const [reason,first,confirm] of targets){
+ const e=rows.find(r=>r.reason_code===reason)
+ if(!e){console.log('Missing example',reason);continue}
+ const path='shipments/'+encodeURIComponent(e.awb)
+ const before=await client.call(path)
+ const session=await post('',{awb:e.awb,tms_api_key:key})
+ assert.ok(session.conversation_id&&session.messages[0]?.text)
+ const send=text=>post('/'+session.conversation_id+'/messages',{text})
+ const text=first==='address'?'Flat 301, Main Street, near Central Park, '+e.address.pincode:first
+ const proposal=await send(text)
+ if(confirm){
+  assert.ok(proposal.messages.length)
+  const result=await send(confirm)
+  assert.ok(result.messages.length)
+ }else assert.equal(proposal.messages.length,0)
+ const after=await client.call(path)
+ const events=s=>s.timeline||s.shipment?.timeline||[]
+ console.log(reason,'timeline length',events(before).length,'to',events(after).length)
+ assert.ok(events(after).length>events(before).length,'No new timeline event')
+}
